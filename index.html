@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Controle de Coleta Logística - Correios</title>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+    <style>
+        :root {
+            --correios-yellow: #ffcc29;
+            --correios-blue: #004b93;
+            --light-gray: #f4f4f4;
+            --dark-gray: #333;
+            --border-color: #ccc;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Arial', sans-serif; }
+        body { background-color: var(--light-gray); color: var(--dark-gray); }
+
+        /* Topbar */
+        .topbar {
+            background-color: #fff;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .logo-box {
+            background-color: var(--correios-yellow);
+            color: var(--correios-blue);
+            padding: 5px 15px;
+            font-weight: bold;
+            font-size: 22px;
+            border-radius: 2px;
+        }
+        .user-info { font-size: 14px; }
+        .user-info a { color: var(--correios-blue); margin-left: 10px; text-decoration: none; font-weight: bold;}
+
+        /* Estrutura de Telas */
+        .screen { display: none; padding: 20px; }
+        .screen.active { display: block; }
+
+        /* Card de Login / Registro */
+        .login-container {
+            max-width: 400px;
+            margin: 60px auto;
+            background: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        .login-container h2 { color: var(--correios-blue); margin-bottom: 5px; }
+        .login-subtitle { font-size: 12px; color: #666; margin-bottom: 20px; }
+
+        /* Abas de Navegação */
+        .tabs { display: flex; margin-bottom: 20px; border-bottom: 2px solid var(--border-color); }
+        .tab {
+            padding: 12px 24px;
+            cursor: pointer;
+            background: #e0e0e0;
+            border: none;
+            font-weight: bold;
+            color: #555;
+            border-top-left-radius: 4px;
+            border-top-right-radius: 4px;
+            margin-right: 4px;
+        }
+        .tab.active { background: #fff; color: var(--correios-blue); border-bottom: 3px solid var(--correios-yellow); }
+
+        /* Formulários */
+        .form-card {
+            background: #fff;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-size: 14px; font-weight: bold; }
+        .form-group input, .form-group select {
+            width: 100px; width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; font-size: 14px;
+        }
+        .form-group input:disabled { background-color: #eee; }
+        
+        .datetime-container { display: flex; gap: 10px; }
+
+        /* Botões */
+        .btn {
+            padding: 10px 20px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 14px;
+        }
+        .btn-primary { background-color: var(--correios-yellow); color: var(--correios-blue); }
+        .btn-secondary { background-color: transparent; color: var(--correios-blue); border: 1px solid var(--correios-blue); }
+        
+        /* Tela de Consulta */
+        .search-box { max-width: 800px; margin: 0 auto 20px auto; }
+        .search-box input { width: 100%; padding: 12px; border: 1px solid var(--border-color); border-radius: 4px; }
+        .grid-container { max-width: 800px; margin: 0 auto; }
+        .card-tentativa {
+            background: #fff; padding: 20px; border-radius: 6px; margin-bottom: 15px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05); position: relative;
+        }
+        .badge { position: absolute; top: 20px; right: 20px; background: #e1f5fe; color: #0288d1; padding: 4px 8px; border-radius: 12px; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+    <div class="topbar">
+        <div class="logo-box">Correios</div>
+        <div class="user-info" id="topbar-user-actions" style="display: none;">
+            Olá, <span id="logged-user-name">Usuário</span> | <a href="#" onclick="logout()">Sair</a>
+        </div>
+    </div>
+
+    ---
+
+    <div id="screen-auth" class="screen active">
+        <div class="login-container" id="box-login">
+            <div class="logo-box" style="margin-bottom:20px; display:inline-block;">Correios</div>
+            <h2>Acessar Sistema</h2>
+            <p class="login-subtitle">Entre com sua matrícula e senha.</p>
+            <div class="form-group"><input type="text" id="login-matricula" placeholder="Matrícula"></div>
+            <div class="form-group"><input type="password" id="login-senha" placeholder="Senha"></div>
+            <button class="btn btn-primary" onclick="login()">Entrar</button>
+            <p style="margin-top:15px; font-size:13px;">Não tem uma conta? <a href="#" onclick="toggleAuthMode(true)">Registre-se</a></p>
+        </div>
+
+        <div class="login-container" id="box-register" style="display: none;">
+            <div class="logo-box" style="margin-bottom:20px; display:inline-block;">Correios</div>
+            <h2>Cadastrar Usuário</h2>
+            <p class="login-subtitle">Crie suas credenciais de acesso.</p>
+            <div class="form-group"><input type="text" id="reg-matricula" placeholder="Matrícula"></div>
+            <div class="form-group"><input type="text" id="reg-nome" placeholder="Nome Completo"></div>
+            <div class="form-group"><input type="password" id="reg-senha" placeholder="Senha"></div>
+            <button class="btn btn-primary" onclick="registrarUsuario()">Cadastrar</button>
+            <p style="margin-top:15px; font-size:13px;">Já possui conta? <a href="#" onclick="toggleAuthMode(false)">Voltar ao Login</a></p>
+        </div>
+    </div>
+
+    ---
+
+    <div id="screen-main" class="screen">
+        <div style="max-width: 800px; margin: 0 auto;">
+            <div class="tabs">
+                <button class="tab active" id="tab-reg" onclick="switchTab('registrar')">Registrar Tentativa</button>
+                <button class="tab" id="tab-cons" onclick="switchTab('consultar')">Consultar Tentativas</button>
+            </div>
+        </div>
+
+        <div id="tab-content-registrar" class="tab-pane">
+            <div class="form-card">
+                <h3 style="margin-bottom: 15px;">Dados da Tentativa</h3>
+                <form id="form-tentativa" onsubmit="salvarTentativa(event)">
+                    <div class="form-group">
+                        <label>CEP da Coleta *</label>
+                        <input type="text" id="form-cep" maxlength="8" required onblur="buscarCEP(this.value)">
+                    </div>
+                    <div class="form-group">
+                        <label>Endereço da Coleta</label>
+                        <input type="text" id="form-endereco" disabled>
+                    </div>
+                    <div class="form-group">
+                        <label>Número do Local Coleta *</label>
+                        <input type="text" id="form-numero" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Motivo Tentativa *</label>
+                        <select id="form-motivo" required>
+                            <option value="">Selecione o motivo</option>
+                            <option value="Produto não permitido">Produto não permitido</option>
+                            <option value="Mudou-se">Mudou-se</option>
+                            <option value="Ausente">Ausente</option>
+                            <option value="Endereço insuficiente">Endereço insuficiente</option>
+                            <option value="Recusado">Recusado</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Nome do Informante</label>
+                        <input type="text" id="form-informante">
+                    </div>
+                    <div class="form-group">
+                        <label>Carteiro / Matrícula *</label>
+                        <input type="text" id="form-carteiro" disabled>
+                    </div>
+                    <div class="form-group">
+                        <label>Data / Hora *</label>
+                        <div class="datetime-container">
+                            <input type="date" id="form-data" disabled>
+                            <input type="time" id="form-hora" disabled>
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:10px; margin-top:20px;">
+                        <button type="submit" class="btn btn-primary">Enviar Formulário</button>
+                        <button type="button" class="btn btn-secondary" onclick="limparFormulario()">Limpar formulário</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div id="tab-content-consultar" class="tab-pane" style="display: none;">
+            <div class="search-box">
+                <input type="text" id="search-input" placeholder="Pesquisar em todos os campos..." oninput="filtrarTentativas(this.value)">
+            </div>
+            <div class="grid-container" id="lista-tentativas">
+                </div>
+        </div>
+    </div>
+
+    ---
+
+    <script>
+        // Configuração do Firebase fornecida por você
+        const firebaseConfig = {
+            apiKey: "AIzaSyDWNUOmeBY7zS2JxDdip4W_ywRQdT8YiEc",
+            authDomain: "logistica-reversa-8490a.firebaseapp.com",
+            projectId: "logistica-reversa-8490a",
+            storageBucket: "logistica-reversa-8490a.firebasestorage.app",
+            messagingSenderId: "655986042269",
+            appId: "1:655986042269:web:26689c295054bfa29a3b74"
+        };
+
+        // Inicializa o Firebase
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+
+        let usuarioLogado = null;
+        let todasTentativas = [];
+
+        // Controle de Alternância entre Login e Registro
+        function toggleAuthMode(isRegister) {
+            document.getElementById('box-login').style.display = isRegister ? 'none' : 'block';
+            document.getElementById('box-register').style.display = isRegister ? 'block' : 'none';
+        }
+
+        // 1. REGISTRAR USUÁRIO (Criando um e-mail fake baseado na matrícula para o Firebase Auth)
+        function registrarUsuario() {
+            const matricula = document.getElementById('reg-matricula').value.trim();
+            const nome = document.getElementById('reg-nome').value.trim();
+            const senha = document.getElementById('reg-senha').value;
+
+            if(!matricula || !nome || !senha) return alert("Preencha todos os campos!");
+
+            const emailFake = `${matricula}@correios.com.br`;
+
+            auth.createUserWithEmailAndPassword(emailFake, senha)
+                .then((userCredential) => {
+                    // Salva os dados complementares no Firestore
+                    return db.collection("usuarios").doc(userCredential.user.uid).set({
+                        matricula: matricula,
+                        nome: nome
+                    });
+                })
+                .then(() => {
+                    alert("Usuário registrado com sucesso!");
+                    toggleAuthMode(false);
+                })
+                .catch(error => alert("Erro ao registrar: " + error.message));
+        }
+
+        // 2. LOGIN COM MATRÍCULA
+        function login() {
+            const matricula = document.getElementById('login-matricula').value.trim();
+            const senha = document.getElementById('login-senha').value;
+
+            if(!matricula || !senha) return alert("Preencha os campos!");
+
+            const emailFake = `${matricula}@correios.com.br`;
+
+            auth.signInWithEmailAndPassword(emailFake, senha)
+                .then((userCredential) => {
+                    obterDadosUsuario(userCredential.user.uid);
+                })
+                .catch(error => alert("Acesso negado. Verifique matrícula e senha."));
+        }
+
+        function obterDadosUsuario(uid) {
+            db.collection("usuarios").doc(uid).get().then((doc) => {
+                if (doc.exists) {
+                    usuarioLogado = doc.data();
+                    inicializarSistema();
+                }
+            });
+        }
+
+        function inicializarSistema() {
+            document.getElementById('screen-auth').classList.remove('active');
+            document.getElementById('screen-main').classList.add('active');
+            document.getElementById('topbar-user-actions').style.display = 'block';
+            document.getElementById('logged-user-name').innerText = usuarioLogado.nome.split(' ')[0];
+            
+            // Define o nome do carteiro no input desabilitado
+            document.getElementById('form-carteiro').value = `${usuarioLogado.nome} / ${usuarioLogado.matricula}`;
+            
+            atualizarDataHora();
+            switchTab('registrar');
+            escutarTentativas();
+        }
+
+        function logout() {
+            auth.signOut().then(() => {
+                document.getElementById('screen-main').classList.remove('active');
+                document.getElementById('screen-auth').classList.add('active');
+                document.getElementById('topbar-user-actions').style.display = 'none';
+                usuarioLogado = null;
+            });
+        }
+
+        // 3. BUSCA DE CEP AUTOMÁTICA (ViaCEP)
+        function buscarCEP(cep) {
+            const cepLimpo = cep.replace(/\D/g, '');
+            if (cepLimpo.length !== 8) return;
+
+            document.getElementById('form-endereco').value = "Buscando...";
+
+            fetch(`https://viacep.com.br/ws/${cepLimpo}/json/`)
+                .then(res => res.json())
+                .then(dados => {
+                    if(!dados.erro) {
+                        document.getElementById('form-endereco').value = `${dados.logradouro}, ${dados.bairro}, ${dados.localidade} - ${dados.uf}`;
+                    } else {
+                        document.getElementById('form-endereco').value = "CEP não encontrado.";
+                    }
+                })
+                .catch(() => document.getElementById('form-endereco').value = "Erro ao buscar CEP.");
+        }
+
+        function atualizarDataHora() {
+            const agora = new Date();
+            document.getElementById('form-data').value = agora.toISOString().split('T')[0];
+            document.getElementById('form-hora').value = agora.toTimeString().split(' ')[0].substring(0,5);
+        }
+
+        // Alternância de Abas
+        function switchTab(tabName) {
+            if(tabName === 'registrar') {
+                document.getElementById('tab-reg').classList.add('active');
+                document.getElementById('tab-cons').classList.remove('active');
+                document.getElementById('tab-content-registrar').style.display = 'block';
+                document.getElementById('tab-content-consultar').style.display = 'none';
+                atualizarDataHora();
+            } else {
+                document.getElementById('tab-reg').classList.remove('active');
+                document.getElementById('tab-cons').classList.add('active');
+                document.getElementById('tab-content-registrar').style.display = 'none';
+                document.getElementById('tab-content-consultar').style.display = 'block';
+            }
+        }
+
+        // 4. SALVAR TENTATIVA NO FIRESTORE
+        function salvarTentativa(e) {
+            e.preventDefault();
+            atualizarDataHora(); // Garante o timestamp exato do envio
+
+            const novaTentativa = {
+                cep: document.getElementById('form-cep').value,
+                endereco: document.getElementById('form-endereco').value,
+                numero: document.getElementById('form-numero').value,
+                motivo: document.getElementById('form-motivo').value,
+                informante: document.getElementById('form-informante').value || "Não informado",
+                carteiro: document.getElementById('form-carteiro').value,
+                registradoPor: usuarioLogado.nome,
+                data: document.getElementById('form-data').value,
+                hora: document.getElementById('form-hora').value,
+                timestamp: firebase.firestore.FieldValue.serverTimestamp()
+            };
+
+            db.collection("tentativas").add(novaTentativa)
+                .then(() => {
+                    alert("Tentativa registrada com sucesso!");
+                    limparFormulario();
+                })
+                .catch(err => alert("Erro ao salvar: " + err));
+        }
+
+        function limparFormulario() {
+            document.getElementById('form-tentativa').reset();
+            document.getElementById('form-endereco').value = "";
+            atualizarDataHora();
+            document.getElementById('form-carteiro').value = `${usuarioLogado.nome} / ${usuarioLogado.matricula}`;
+        }
+
+        // 5. CONSULTAR E ESCUTAR TENTATIVAS EM TEMPO REAL
+        function escutarTentativas() {
+            db.collection("tentativas").orderBy("timestamp", "desc")
+                .onSnapshot((snapshot) => {
+                    todasTentativas = [];
+                    snapshot.forEach(doc => {
+                        todasTentativas.push(doc.data());
+                    });
+                    renderizarLista(todasTentativas);
+                });
+        }
+
+        function renderizarLista(lista) {
+            const container = document.getElementById('lista-tentativas');
+            container.innerHTML = "";
+
+            if(lista.length === 0) {
+                container.innerHTML = "<p style='text-align:center; color:#666;'>Nenhum registro encontrado.</p>";
+                return;
+            }
+
+            lista.forEach(item => {
+                // Formatação da data para o padrão visual da sua tela (DD/MM/AAAA, HH:MM:SS)
+                const dataFormatada = item.data.split('-').reverse().join('/');
+                
+                const card = document.createElement('div');
+                card.className = 'card-tentativa';
+                card.innerHTML = `
+                    <span class="badge">${item.motivo}</span>
+                    <h4 style="margin-bottom:8px; color:var(--dark-gray)">CEP: ${item.cep}</h4>
+                    <p style="font-size:13px; color:#555; margin-bottom:4px;"><strong>Endereço:</strong> ${item.endereco}</p>
+                    <p style="font-size:13px; color:#555; margin-bottom:4px;"><strong>Nº Local:</strong> ${item.numero} &nbsp;&nbsp;&nbsp;&nbsp; <strong>Informante:</strong> ${item.informante}</p>
+                    <p style="font-size:13px; color:#555; margin-bottom:4px;"><strong>Carteiro:</strong> ${item.carteiro}</p>
+                    <p style="font-size:12px; color:#888; margin-top:8px;">Registrado por: ${item.registradoPor} em ${dataFormatada} às ${item.hora}</p>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // 6. FILTRO DE BUSCA GLOBAL (Filtra dinamicamente por qualquer campo)
+        function filtrarTentativas(termo) {
+            const query = termo.toLowerCase().trim();
+            if(!query) {
+                renderizarLista(todasTentativas);
+                return;
+            }
+
+            const filtrados = todasTentativas.filter(item => {
+                return item.cep.toLowerCase().includes(query) ||
+                       item.endereco.toLowerCase().includes(query) ||
+                       item.motivo.toLowerCase().includes(query) ||
+                       item.informante.toLowerCase().includes(query) ||
+                       item.carteiro.toLowerCase().includes(query) ||
+                       item.numero.toLowerCase().includes(query);
+            });
+
+            renderizarLista(filtrados);
+        }
+    </script>
+</body>
+</html>
